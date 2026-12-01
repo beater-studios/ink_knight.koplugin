@@ -333,7 +333,7 @@ function TokenScreen:onCloseWidget()
         self.qr = nil
     end
     Portrait.close(self)
-    UIManager:setDirty(nil, "full")
+    UIManager:setDirty(nil, Refresh.flash())
 end
 
 return TokenScreen

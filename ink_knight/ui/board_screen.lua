@@ -1527,12 +1527,14 @@ function BoardScreen:refresh(what)
     end
     -- A change of the whole screen (the game arriving, a card, the board turned) goes with a flash: a flash waits
     -- for the update before it, where an update without one would collide with it on the Kindle and lose a part,
-    -- as the bar of buttons was lost when a game came right after the flash of its opening.
-    if what == "full" or changes.whole then
+    -- as the bar of buttons was lost when a game came right after the flash of its opening. When the reader avoids
+    -- flashes in the UI, it is the whole screen without one.
+    local whole = what == "full" or changes.whole
+    if whole then
         self.refresh_count:reset()
     end
     local mode = self.refresh_count:mode("cells")
-    if mode == "full" then
+    if mode == "full" or whole then
         Sleep.dirty(self, function() return mode, self.dimen end)
         return
     end

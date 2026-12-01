@@ -40,6 +40,7 @@ local Broadcasts = require("ink_knight/ui/broadcasts")
 local Studies = require("ink_knight/ui/studies")
 local PuzzleScreen = require("ink_knight/ui/puzzle_screen")
 local PuzzlePack = require("ink_knight/puzzle_pack")
+local Refresh = require("ink_knight/refresh")
 local Puzzles = require("ink_knight/puzzles")
 local ReviewScreen = require("ink_knight/ui/review_screen")
 local SavedState = require("ink_knight/saved_state")
@@ -3131,9 +3132,10 @@ function Home:onCloseWidget()
     Page.onCloseWidget(self)
 end
 
--- The plugin closes and KOReader shows again, so nothing of its screens may stay behind.
+-- The plugin closes and KOReader shows again, so nothing of its screens may stay behind; without a flash when
+-- the reader avoids flashes in the UI.
 function Home:close_refresh()
-    UIManager:setDirty(nil, "full")
+    UIManager:setDirty(nil, Refresh.flash())
 end
 
 return Home
