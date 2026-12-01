@@ -971,14 +971,17 @@ function Page:turn(step)
     end
 end
 
--- The row answers right away, in black, because what comes next can take a moment on e-ink.
+-- The row answers right away, in black, because what comes next can take a moment on e-ink; not when the reader
+-- turned off "Flash buttons and menu items" in KOReader.
 function Page:press(hit)
-    self.pressed = hit
-    local region = Geom:new{ x = hit.x, y = hit.y, w = hit.w, h = hit.h }
-    UIManager:setDirty(self, function() return Refresh.settle("fast"), region end)
-    UIManager:forceRePaint()
-    self.pressed = nil
-    UIManager:setDirty(self, function() return "ui", region end)
+    if Refresh.flash_taps() then
+        self.pressed = hit
+        local region = Geom:new{ x = hit.x, y = hit.y, w = hit.w, h = hit.h }
+        UIManager:setDirty(self, function() return Refresh.settle("fast"), region end)
+        UIManager:forceRePaint()
+        self.pressed = nil
+        UIManager:setDirty(self, function() return "ui", region end)
+    end
     if self.close_on_tap and not hit.keep_open then
         UIManager:close(self)
     end

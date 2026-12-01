@@ -1,5 +1,10 @@
 # Changelog
 
+## [Unreleased]
+
+- KOReader's "Avoid mandatory black flashes in UI" (Screen › E-ink settings) is respected: with it on, opening a page or a board, a change of the whole board and closing the plugin no longer flash. The occasional flash that clears the ghosting after many updates stays, as it does in KOReader's own reader.
+- KOReader's "Flash buttons and menu items" (Screen › E-ink settings) is respected: with it off, a tapped row no longer shows in black before it opens.
+
 ## [0.8.0]
 
 - Boards in color on color e-ink screens: Wood, Green and Blue, with colors made lighter and of a stronger hue than on Lichess, since color e-ink washes them out. On a color screen, Wood is the board of whoever never chose a style; a style you chose stays, gray or not. On a black and white screen they show in the list in gray, as they would only repeat Plain there. If color is turned off in KOReader, a colored board is drawn plain until it is turned on again.
