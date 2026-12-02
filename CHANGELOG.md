@@ -1,5 +1,11 @@
 # Changelog
 
+## [Unreleased]
+
+- Other engines: put a UCI engine built for your device in the engines folder, `koreader/ink_knight/engines`, as a single file or a folder with its files, and it shows up in Opponent with 8 levels, or its ratings when it has them. Common engines are known by name, so they need nothing more: Stockfish, Fairy-Stockfish, Leela Chess Zero (a Maia network next to it plays like a person of that rating), Rodent, Komodo, Dragon and GNU Chess. An optional `engine.lua` in its folder can give arguments and options. The Engines page, in the analysis section of the offline menu, lists the engines found and says why one cannot be used (built for another processor, no network for Leela, xboard only, no answer).
+- Analysis engine: an engine of the folder that searches, such as a newer Stockfish, can give the hints and analyze your games in place of the plugin's Stockfish.
+- A game against Stockfish at level 5 to 8, continued later, came back against the small engine at level 1. It now comes back against Stockfish, at its level.
+
 ## [0.8.0]
 
 - Boards in color on color e-ink screens: Wood, Green and Blue, with colors made lighter and of a stronger hue than on Lichess, since color e-ink washes them out. On a color screen, Wood is the board of whoever never chose a style; a style you chose stays, gray or not. On a black and white screen they show in the list in gray, as they would only repeat Plain there. If color is turned off in KOReader, a colored board is drawn plain until it is turned on again.

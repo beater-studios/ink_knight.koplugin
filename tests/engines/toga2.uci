@@ -1,0 +1,39 @@
+Toga II 3.0 UCI based on Fruit 2.1 by Thomas Gaksch, Fabien Letouzey and Jerry Donald. Settings by Dieter Eberle
+Code was based on Toga II 1.4.1SE by Thomas Gaksch and Chris Formula, with bugfixes by Michel van den Bergh
+EgbbProbe not Loaded!
+id name Toga II 3.0
+id author Thomas Gaksch and Fabien Letouzey
+option name Hash type spin default 128 min 4 max 1024
+option name Search Time type spin default 0 min 0 max 3600
+option name Search Depth type spin default 0 min 0 max 20
+option name Ponder type check default false
+option name OwnBook type check default true
+option name BookFile type string default performance.bin
+option name Bitbases Path type string default /usr/share/egbb/
+option name Bitbases Cache Size type spin default 16 min 16 max 1024
+option name MultiPV type spin default 1 min 1 max 10
+option name NullMove Pruning type combo default Always var Always var Fail High var Never
+option name NullMove Reduction type spin default 3 min 1 max 4
+option name Verification Search type combo default Always var Always var Endgame var Never
+option name Verification Reduction type spin default 5 min 1 max 6
+option name History Pruning type check default true
+option name History Threshold type spin default 70 min 0 max 100
+option name Futility Pruning type check default true
+option name Futility Margin type spin default 100 min 0 max 500
+option name Extended Futility Margin type spin default 200 min 0 max 900
+option name Delta Pruning type check default true
+option name Delta Margin type spin default 50 min 0 max 500
+option name Quiescence Check Plies type spin default 1 min 0 max 2
+option name Material type spin default 100 min 0 max 400
+option name Piece Activity type spin default 100 min 0 max 400
+option name Piece Square Activity type spin default 100 min 0 max 400
+option name King Safety type spin default 100 min 0 max 400
+option name Pawn Structure type spin default 100 min 0 max 400
+option name Passed Pawns type spin default 100 min 0 max 400
+option name Toga Lazy Eval type check default true
+option name Toga Lazy Eval Margin type spin default 200 min 0 max 900
+option name Toga Lazy Eval Mobility Margin type spin default 125 min 0 max 900
+option name Toga King Pawn Endgame Bonus type spin default 30 min 0 max 100
+option name Toga Rook Pawn Endgame Penalty type spin default 10 min 0 max 100
+option name Number of Threads type spin default 1 min 1 max 16
+uciok

@@ -53,6 +53,26 @@ test("a game against the engine comes back as it was saved, and goes on", functi
     assert(after, "the game should go on after it was read back")
 end)
 
+test("a game against Stockfish comes back against it, at its level", function()
+    local game = State.read_game(SavedState.copy({ version = 1, level = 7, engine = "stockfish", my_color = "w", moves = "e2e4" }), false)
+    eq(game.engine, "stockfish"); eq(game.level, 7)
+    -- One of the engines folder, by its id.
+    eq(State.read_game({ version = 1, level = 8, engine = "user:lc0/maia-1500.pb.gz", my_color = "w", moves = "" }, false).engine, "user:lc0/maia-1500.pb.gz")
+    -- The small engine has 4 levels, and a level past them is the first.
+    game = State.read_game({ version = 1, level = 7, my_color = "w", moves = "" }, false)
+    eq(game.engine, nil); eq(game.level, 1)
+    eq(State.read_game({ version = 1, level = 9, engine = "stockfish", my_color = "w", moves = "" }, false).level, 1)
+    eq(State.read_game({ version = 1, level = 2, engine = 42, my_color = "w", moves = "" }, false).engine, nil)
+end)
+
+test("the engines chosen are kept as any text, or the default", function()
+    eq(State.option("analysis_engine", nil), "stockfish")
+    eq(State.option("analysis_engine", "user:berserk"), "user:berserk")
+    eq(State.option("analysis_engine", ""), "stockfish")
+    eq(State.option("opponent", 3), "stockfish")
+    eq(State.option("opponent", "user:lc0/maia-1500.pb.gz"), "user:lc0/maia-1500.pb.gz")
+end)
+
 test("a game between two people keeps the side the board faces", function()
     local game = State.read_game({ version = 1, flipped = true, moves = "d2d4 d7d5" }, true)
     eq(game.flipped, true); eq(game.moves, "d2d4 d7d5")

@@ -1,6 +1,6 @@
 package.path = "./?.lua;" .. package.path
 local EngineReview = require("ink_knight/engine_review")
-local Stockfish = require("ink_knight/stockfish")
+local UciEngine = require("ink_knight/uci_engine")
 
 local passed, failed = 0, 0
 local function test(name, fn)
@@ -21,20 +21,20 @@ end
 
 test("a line of Stockfish read: depth, score and the best line, bounds and other lines left out", function()
     local into = {}
-    assert(Stockfish.read_info("info depth 12 seldepth 18 multipv 1 score cp 35 nodes 99 nps 97073 pv e2e4 e7e5 g1f3", into))
+    assert(UciEngine.read_info("info depth 12 seldepth 18 multipv 1 score cp 35 nodes 99 nps 97073 pv e2e4 e7e5 g1f3", into))
     eq(into.depth, 12); eq(into.cp, 35); eq(into.mate, nil); eq(into.pv, "e2e4 e7e5 g1f3")
-    assert(Stockfish.read_info("info depth 20 score mate -3 nodes 1 pv h7h8q", into))
+    assert(UciEngine.read_info("info depth 20 score mate -3 nodes 1 pv h7h8q", into))
     eq(into.mate, -3)
     -- As on the Kindle when the time ran out: the last line has only its first move, and the line before stays.
     local stopped = {}
-    assert(Stockfish.read_info("info depth 13 score cp 36 pv b2b3 e7d6 c1b2 b7b6", stopped))
-    assert(Stockfish.read_info("info depth 14 score cp 46 time 2514 pv b2b3", stopped))
+    assert(UciEngine.read_info("info depth 13 score cp 36 pv b2b3 e7d6 c1b2 b7b6", stopped))
+    assert(UciEngine.read_info("info depth 14 score cp 46 time 2514 pv b2b3", stopped))
     eq(stopped.depth, 14); eq(stopped.cp, 46); eq(stopped.pv, "b2b3 e7d6 c1b2 b7b6")
-    assert(Stockfish.read_info("info depth 15 score cp 20 pv d4c5", stopped))
+    assert(UciEngine.read_info("info depth 15 score cp 20 pv d4c5", stopped))
     eq(stopped.pv, "d4c5", "another first move replaces the line")
-    assert(not Stockfish.read_info("info depth 13 score cp 50 lowerbound nodes 1 pv d2d4", {}), "a bound is no score")
-    assert(not Stockfish.read_info("info depth 13 multipv 2 score cp 10 pv d2d4", {}), "only the best line")
-    assert(not Stockfish.read_info("info string NNUE evaluation", {}))
+    assert(not UciEngine.read_info("info depth 13 score cp 50 lowerbound nodes 1 pv d2d4", {}), "a bound is no score")
+    assert(not UciEngine.read_info("info depth 13 multipv 2 score cp 10 pv d2d4", {}), "only the best line")
+    assert(not UciEngine.read_info("info string NNUE evaluation", {}))
 end)
 
 test("each move judged by the winning chances it lost, as on Lichess", function()
@@ -89,14 +89,14 @@ test("the end of the engine is read in the same batch as its answer, and after a
         local file = assert(io.open(path, "wb"))
         file:write(text)
         file:close()
-        return setmetatable({ out_path = path, offset = 0, partial = "", searching = true, result = { depth = 0 } }, Stockfish)
+        return setmetatable({ out_path = path, offset = 0, partial = "", searching = true, result = { depth = 0 } }, UciEngine)
     end
-    local answered = engine_with("info depth 5 score cp 10 pv e2e4\nbestmove e2e4\n\n" .. Stockfish.ENDED .. "\n")
+    local answered = engine_with("info depth 5 score cp 10 pv e2e4\nbestmove e2e4\n\n" .. UciEngine.ENDED .. "\n")
     local result = answered:poll()
     eq(result and result.best, "e2e4", "the answer")
     eq(answered.ended, true, "and the end right after it")
     -- Killed in the middle of a line: the shell starts a line of its own for the end.
-    local cut = engine_with("info depth 9 sco\n" .. Stockfish.ENDED .. "\n")
+    local cut = engine_with("info depth 9 sco\n" .. UciEngine.ENDED .. "\n")
     eq(cut:poll(), nil, "no answer")
     eq(cut.ended, true, "but the end is seen")
     os.remove(path)
@@ -107,7 +107,7 @@ test("a stopped search never answers for the next one, even when Stockfish says 
     local file = assert(io.open(path, "wb"))
     file:write("info depth 3 score cp 5 pv a2a3\nreadyok\nbestmove a2a3\ninfo depth 9 score cp 30 pv e2e4\nbestmove e2e4\n")
     file:close()
-    local engine = setmetatable({ out_path = path, offset = 0, partial = "", searching = true, result = { depth = 0 }, pipe = nil }, Stockfish)
+    local engine = setmetatable({ out_path = path, offset = 0, partial = "", searching = true, result = { depth = 0 }, pipe = nil }, UciEngine)
     engine.searching, engine.dropped = true, 1
     local result = engine:poll()
     eq(result and result.best, "e2e4", "the answer of the search asked")
@@ -118,12 +118,27 @@ end)
 
 test("the search of a move alone is asked with its depth and its time", function()
     local sent = {}
-    local engine = setmetatable({ send = function(_, line) sent[#sent + 1] = line end }, { __index = Stockfish })
-    engine:search("8/8/8/8/8/8/8/K6k w - - 0 1", 5000, "a1a2", 12, "h1h2")
+    local engine = setmetatable({ send = function(_, line) sent[#sent + 1] = line end }, { __index = UciEngine })
+    engine:search("8/8/8/8/8/8/8/K6k w - - 0 1", "a1a2", { milliseconds = 5000, depth = 12, only = "h1h2" })
     eq(sent[1], "position fen 8/8/8/8/8/8/8/K6k w - - 0 1 moves a1a2")
     eq(sent[2], "go depth 12 movetime 5000 searchmoves h1h2")
-    engine:search("8/8/8/8/8/8/8/K6k w - - 0 1", 700)
+    engine:search("8/8/8/8/8/8/8/K6k w - - 0 1", nil, { milliseconds = 700 })
     eq(sent[4], "go movetime 700")
+    -- A neural network looks at one position: nodes, with the time as a limit besides.
+    engine:search("8/8/8/8/8/8/8/K6k w - - 0 1", "", { milliseconds = 1000, nodes = 1 })
+    eq(sent[5], "position fen 8/8/8/8/8/8/8/K6k w - - 0 1")
+    eq(sent[6], "go nodes 1 movetime 1000")
+end)
+
+test("options an engine does not have are never sent to it", function()
+    local sent = {}
+    local engine = setmetatable({ known = { ["Skill Level"] = true }, send = function(_, line) sent[#sent + 1] = line end }, { __index = UciEngine })
+    engine:set_option("Skill Level", 5)
+    engine:set_option("Skill Level", 5)
+    engine:set_option("UCI_Elo", 1500)
+    engine:set_chess960(false)
+    eq(#sent, 1)
+    eq(sent[1], "setoption name Skill Level value 5")
 end)
 
 test("a move judged against the best one of the same position", function()
