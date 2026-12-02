@@ -10,6 +10,7 @@ local ChessClock = require("ink_knight/chess_clock")
 local Engine = require("ink_knight/engine")
 local EngineAnalysis = require("ink_knight/ui/engine_analysis")
 local EnginePlayer = require("ink_knight/ui/engine_player")
+local Engines = require("ink_knight/engines")
 local Game = require("ink_knight/game")
 local GameReview = require("ink_knight/game_review")
 local MoveList = require("ink_knight/ui/move_list")
@@ -47,11 +48,12 @@ function OfflineGame.open(app, opts)
         end
     else
         self.level = saved and saved.level or opts.level or 1
-        -- "stockfish" for the 8 levels of the plugin's Stockfish, nil for the 4 of the small engine, kept with the game. One saved where Stockfish no longer runs goes on with the small engine, at the level closest to it.
+        -- The id of the engine that plays (engines.lua: "stockfish" or one of the engines folder), with its 8 levels, nil for the 4 of the small engine, kept with the game. One saved where the engine no longer runs (a dropped engine taken away) goes on with the small engine, at the level closest to it.
         self.engine_kind = saved and saved.engine or opts.engine
-        if self.engine_kind == "stockfish" and not EngineAnalysis.available(app) then
+        if self.engine_kind and not Engines.available(app, self.engine_kind) then
+            local count = #EnginePlayer.levels(app, self.engine_kind)
             self.engine_kind = nil
-            self.level = math.ceil(self.level / 2)
+            self.level = math.max(1, math.min(#Engine.LEVELS, math.ceil(self.level * #Engine.LEVELS / math.max(count, 1))))
         end
         -- "random", "white" or "black": kept for the next game, so playing again keeps the choice.
         self.color_choice = saved and saved.color_choice or opts.color_choice or "random"
@@ -325,7 +327,7 @@ function OfflineGame:engine_plates(status)
     if not over and self.position.turn ~= engine_color and self:last_san() then
         detail = detail .. " · " .. string.format(s.played_move, self:last_san())
     end
-    local top = { name = self.engine_kind == "stockfish" and "Stockfish" or s.computer_short, detail = detail }
+    local top = { name = self:engine_name(), detail = detail }
     -- A long wait is said on the plate of the computer; a short one would only make it blink at each move.
     if self.thinking and self.long_think then
         top.note = { text = s.thinking_note }
@@ -452,10 +454,14 @@ function OfflineGame:analyze_next()
 end
 
 function OfflineGame:analyze_with_stockfish()
-    -- The analysis has its own Stockfish; the game's goes until a move taken back needs it again.
+    -- The analysis has its own engine; the game's go until a move taken back needs them again.
     if self.engine_player then
         self.engine_player:close()
         self.engine_player = nil
+    end
+    if self.opponent_player then
+        self.opponent_player:close()
+        self.opponent_player = nil
     end
     local moves = {}
     for uci in self.moves:gmatch("%S+") do
@@ -699,30 +705,53 @@ function OfflineGame:stop_search()
     if self.engine_player then
         self.engine_player:cancel()
     end
+    if self.opponent_player then
+        self.opponent_player:cancel()
+    end
 end
 
--- The plugin's Stockfish for this game, or nil where it does not run or stopped answering: then the small engine plays and hints, as before.
+-- The engine for hints in this game (the analysis engine, never Maia), or nil where none runs or it stopped answering: then the small engine hints, as before.
 function OfflineGame:stockfish()
     return EnginePlayer.of(self, self.app, self.screen)
 end
 
--- "Level 3 of 8": of the levels of the engine that plays this game.
+-- The engine that plays this game, or nil where it stopped answering.
+function OfflineGame:opponent()
+    return self.engine_kind and EnginePlayer.opponent(self, self.app, self.screen, self.engine_kind) or nil
+end
+
+-- The name of the computer on its plate: the engine's ("Stockfish"), or "Computer" for the small engine.
+function OfflineGame:engine_name()
+    local entry = self.engine_kind and Engines.get(self.app, self.engine_kind)
+    return entry and Engines.display_name(self.app, entry) or self.s.computer_short
+end
+
+-- "Level 3 of 8", or the rating of a level that is one ("Rating 1500" of a Maia-1 net): of the engine that plays this game.
 function OfflineGame:level_name()
-    local count = self.engine_kind == "stockfish" and #EnginePlayer.LEVELS or #Engine.LEVELS
-    return string.format(self.s.offline_level, self.level or 1, count)
+    if self.engine_kind then
+        local levels = EnginePlayer.levels(self.app, self.engine_kind)
+        local level = levels[self.level or 1]
+        if level and level.elo then
+            return string.format(self.s.engine_rating, level.elo)
+        end
+        return string.format(self.s.offline_level, self.level or 1, #levels)
+    end
+    return string.format(self.s.offline_level, self.level or 1, #Engine.LEVELS)
 end
 
--- Stockfish stopped answering in the middle of the game: the small engine goes on, at the level closest to it, and the reader is told.
+-- The engine stopped answering in the middle of the game: the small engine goes on, at the level closest to it, and the reader is told.
 function OfflineGame:fall_back_to_small_engine()
+    local name = self:engine_name()
+    local count = #EnginePlayer.levels(self.app, self.engine_kind)
     self.engine_kind = nil
-    self.level = math.max(1, math.min(#Engine.LEVELS, math.ceil((self.level or 1) / 2)))
+    self.level = math.max(1, math.min(#Engine.LEVELS, math.ceil((self.level or 1) * #Engine.LEVELS / math.max(count, 1))))
     self:save()
-    self.app:info(string.format(self.s.engine_fallback, self.level, #Engine.LEVELS))
+    self.app:info(string.format(self.s.engine_fallback, name, self.level, #Engine.LEVELS))
 end
 
--- What to ask of the plugin's Stockfish for the computer's move: the time, skill and depth of the level, and almost no time when there is only one move to play, which needs no thought.
+-- What to ask of the engine for the computer's move: the time, options and limits of the level, and almost no time when there is only one move to play, which needs no thought.
 function OfflineGame:engine_search()
-    local search = EnginePlayer.level_search(self.app, self.level)
+    local search = EnginePlayer.level_search(self.app, self.level, self.engine_kind)
     if #Chess.legal_moves(self.position) == 1 then
         search.milliseconds = math.min(search.milliseconds, OfflineGame.FORCED_MILLISECONDS)
     end
@@ -735,7 +764,7 @@ function OfflineGame:maybe_think(what)
         return false
     end
     self.thinking = true
-    local player = self.engine_kind == "stockfish" and self:stockfish() or nil
+    local player = self:opponent()
     local search = player and self:engine_search()
     -- A long wait shows what cannot be used meanwhile; a short one leaves the bar as it is, so it does not blink at each move. Known before the first drawing, so the wait is drawn once.
     self.long_think = search ~= nil and search.milliseconds >= OfflineGame.LONG_THINK_MILLISECONDS
@@ -747,9 +776,9 @@ function OfflineGame:maybe_think(what)
         end
         self:render()
     end
-    if self.engine_kind == "stockfish" then
+    if self.engine_kind then
         if player then
-            player:best_move({ initial_fen = self.initial_fen, moves = self.moves, milliseconds = search.milliseconds, skill = search.skill, depth = search.depth }, function(move)
+            player:best_move({ initial_fen = self.initial_fen, moves = self.moves, milliseconds = search.milliseconds, depth = search.depth, nodes = search.nodes, options = search.options }, function(move)
                 if move or player:usable() then
                     play(move)
                 else
@@ -928,7 +957,7 @@ end
 
 function OfflineGame:cover_info()
     local s = self.s
-    local title = self.two_players and s.two_players or string.format("%s · %s", self.engine_kind == "stockfish" and "Stockfish" or s.computer_short, self:level_name())
+    local title = self.two_players and s.two_players or string.format("%s · %s", self:engine_name(), self:level_name())
     return { position = self.position, flipped = self.flipped, title = title, detail = self:start_label(self:status_text()) }
 end
 
@@ -940,6 +969,9 @@ function OfflineGame:closed()
     self.analysis = nil
     if self.engine_player then
         self.engine_player:close()
+    end
+    if self.opponent_player then
+        self.opponent_player:close()
     end
     if self.clock and not self:is_over() then
         self:stop_clock()

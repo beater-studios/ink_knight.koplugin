@@ -29,3 +29,5 @@ The positions of the rule tests, in tests/perft/tricky.perft and tests/perft/che
 The puzzles in ink_knight/data/puzzles are a selection from the Lichess puzzle database, https://database.lichess.org/#puzzles, released under CC0 1.0.
 
 bin/stockfish-armhf is Stockfish 11, https://stockfishchess.org, by the Stockfish developers (see the AUTHORS file in its source), licensed under the GNU General Public License, version 3. It is built without changes from its source at https://github.com/official-stockfish/Stockfish/tree/c3483fa9a7d7c0ffa9fcc32b467ca844cfb63790 by tools/stockfish/build.sh, which records the checksums of the source and of the binary.
+
+Engines a reader puts in the engines folder, such as Leela Chess Zero and the Maia-1 networks, are not part of this plugin; each comes with its own license.

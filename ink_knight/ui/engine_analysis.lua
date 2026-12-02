@@ -1,13 +1,10 @@
--- A game analyzed by Stockfish on the device: each position searched in turn, and the move played from it searched alone when it is not the best one, a little at a time between the frames of the screen, then each move judged as Lichess judges it (engine_review.lua). Only where the plugin has a Stockfish for the device (stockfish.lua) and it runs there; elsewhere the offline games keep the small engine.
-local lfs = require("libs/libkoreader-lfs")
+-- A game analyzed on the device by the analysis engine (the plugin's Stockfish, or the reader's choice, engines.lua): each position searched in turn, and the move played from it searched alone when it is not the best one, a little at a time between the frames of the screen, then each move judged as Lichess judges it (engine_review.lua). Only where such an engine runs; elsewhere the offline games keep the small engine.
 local UIManager = require("ui/uimanager")
-local logger = require("logger")
-local util = require("ffi/util")
 
 local Chess = require("ink_knight/chess")
 local EngineReview = require("ink_knight/engine_review")
+local Engines = require("ink_knight/engines")
 local Sleep = require("ink_knight/sleep")
-local Stockfish = require("ink_knight/stockfish")
 
 local EngineAnalysis = {}
 EngineAnalysis.__index = EngineAnalysis
@@ -41,134 +38,17 @@ local POLL_SECONDS = 0.1
 -- ends the analysis, checked every few seconds; past the last limit it ends anyway, so it never waits forever.
 local CHECK_AFTER_SECONDS, CHECK_EVERY_SECONDS, GIVE_UP_SECONDS = 15, 2, 60
 
--- How long a first start may take to answer, and the pause between looks at what it said. On the Kindle it answers in 0.6 s.
-EngineAnalysis.CHECK_SECONDS = 3
-local CHECK_POLL_MICROSECONDS = 20000
-
-local function now()
-    local seconds, microseconds = util.gettime()
-    return seconds + microseconds / 1000000
+-- Starts the checks of the engines without waiting for them, so the first page that needs one (the levels of the
+-- offline menu) opens at once: called when the plugin opens. Not the timers of a window: a check ends even if the
+-- plugin closes first, so the engine never stays running.
+function EngineAnalysis.prepare(app, done)
+    Engines.prepare(app, function(seconds, fn) UIManager:scheduleIn(seconds, fn) end, done)
 end
 
--- Whether the engine runs here: started once, it must answer readyok. The package goes to every device that runs KOReader, and on some the binary cannot run (another processor, a folder where nothing may be executed), so there the small engine stays. One that ended before answering is given up on at once.
-function EngineAnalysis.check(binary, dir)
-    local engine = Stockfish.start(binary, dir)
-    if not engine then
-        return false
-    end
-    local deadline = now() + EngineAnalysis.CHECK_SECONDS
-    local ready, ended = false, false
-    while not ready and not ended and now() < deadline do
-        for _, line in ipairs(engine:read_lines()) do
-            ready = ready or line == "readyok"
-            ended = ended or line == Stockfish.ENDED
-        end
-        if not ready and not ended then
-            util.usleep(CHECK_POLL_MICROSECONDS)
-        end
-    end
-    engine:stop()
-    return ready
-end
-
--- The answer of check for each binary in this session, and the checks under way in the background.
-local checked = {}
-local probes = {}
-
-local function key_of(binary)
-    return { binary = binary, size = Stockfish.size(binary), modified = lfs.attributes(binary, "modification") }
-end
-
-local function saved_yes(app, key)
-    local saved = app.settings:readSetting("engine_check")
-    return type(saved) == "table" and saved.binary == key.binary and saved.size == key.size and saved.modified == key.modified
-end
-
-local function keep(app, binary, key, ready)
-    checked[binary] = ready
-    if ready then
-        app:save_setting("engine_check", key)
-    else
-        logger.warn("Ink Knight: Stockfish did not answer on this device, the small engine stays for this session")
-    end
-end
-
--- What a check under way has heard: true once the engine answered, false if it ended or is late, nil while waiting.
-local function heard(probe)
-    for _, line in ipairs(probe.engine:read_lines()) do
-        probe.ready = probe.ready or line == "readyok"
-        probe.ended = probe.ended or line == Stockfish.ENDED
-    end
-    if probe.ready then
-        return true
-    elseif probe.ended or now() >= probe.deadline then
-        return false
-    end
-    return nil
-end
-
-local function finish(app, binary, probe, ready)
-    probes[binary] = nil
-    probe.engine:stop()
-    keep(app, binary, probe.key, ready)
-end
-
--- Starts the check of available without waiting for it, so the first page that needs Stockfish (the levels of the offline menu) opens at once: called when the plugin opens. The engine is looked at between the frames of the screen, and a page that asks before it answered waits only for the rest.
-function EngineAnalysis.prepare(app)
-    local binary = app.plugin_dir and Stockfish.find(app.plugin_dir)
-    if not binary or checked[binary] ~= nil or probes[binary] then
-        return
-    end
-    local key = key_of(binary)
-    if saved_yes(app, key) then
-        checked[binary] = true
-        return
-    end
-    local engine = Stockfish.start(binary, app:engine_dir())
-    if not engine then
-        keep(app, binary, key, false)
-        return
-    end
-    local probe = { engine = engine, key = key, deadline = now() + EngineAnalysis.CHECK_SECONDS }
-    probes[binary] = probe
-    -- Not the timers of a window: the check ends even if the plugin closes first, so the engine never stays running.
-    local function look()
-        if probes[binary] ~= probe then
-            return
-        end
-        local ready = heard(probe)
-        if ready == nil then
-            UIManager:scheduleIn(0.1, look)
-        else
-            finish(app, binary, probe, ready)
-        end
-    end
-    UIManager:scheduleIn(0.1, look)
-end
-
--- Whether the plugin's Stockfish can be used here, asked by everything that would use it. The first time on a device the engine is started to see (0.6 s on the Kindle, at most CHECK_SECONDS where it hangs), usually already done in the background by prepare. Only a yes is kept in the settings, with the binary's path, size and date, so it is not asked again until an update brings another binary; a no lasts this session only, since it may come from a busy moment, and the next session asks again.
+-- Whether an engine for hints and analysis runs here, asked by everything that would use one (engines.lua checks it
+-- once, and keeps a yes until the binary changes).
 function EngineAnalysis.available(app)
-    local binary = app.plugin_dir and Stockfish.find(app.plugin_dir)
-    if not binary then
-        return false
-    end
-    local probe = probes[binary]
-    if probe then
-        local ready = heard(probe)
-        while ready == nil do
-            util.usleep(CHECK_POLL_MICROSECONDS)
-            ready = heard(probe)
-        end
-        finish(app, binary, probe, ready)
-    elseif checked[binary] == nil then
-        local key = key_of(binary)
-        if saved_yes(app, key) then
-            checked[binary] = true
-        else
-            keep(app, binary, key, EngineAnalysis.check(binary, app:engine_dir()))
-        end
-    end
-    return checked[binary]
+    return Engines.analysis_id(app) ~= nil
 end
 
 -- opts: app, window (the screen whose timers it uses), initial_fen, moves (UCI, as a list), on_progress(position, total),
@@ -176,10 +56,13 @@ end
 -- white_mate } }, summary = { white, black } },
 -- or nil when the engine stopped answering.
 function EngineAnalysis.start(opts)
-    local binary = EngineAnalysis.available(opts.app) and Stockfish.find(opts.app.plugin_dir)
-    local engine = binary and Stockfish.start(binary, opts.app:engine_dir())
+    local id = Engines.analysis_id(opts.app)
+    local engine = id and Engines.start(opts.app, id)
     if not engine then
         return nil
+    end
+    for _, pair in ipairs(Engines.full_strength(opts.app, id)) do
+        engine:set_option(pair[1], pair[2])
     end
     local self = setmetatable({ opts = opts, engine = engine, positions = {}, movers = {}, scores = {}, played = {}, best = {}, index = 0, level = EngineAnalysis.level(opts.app) }, EngineAnalysis)
     local position = Chess.start_position(opts.initial_fen)
@@ -223,7 +106,7 @@ end
 -- Searches the position of now: all its moves, or only one, the move played from it, to the depth the search of all reached, so the two scores compare even when the time cut that one short. From the start with the moves played, so the engine sees the repetitions.
 function EngineAnalysis:search(only, depth)
     self.only = only
-    self.engine:search(self.start_fen, self.level.milliseconds, table.concat(self.opts.moves, " ", 1, self.index), depth, only)
+    self.engine:search(self.start_fen, table.concat(self.opts.moves, " ", 1, self.index), { milliseconds = self.level.milliseconds, depth = depth, only = only })
     self.searched_at = os.time()
     Sleep.schedule(self.opts.window, POLL_SECONDS, self.tick)
 end

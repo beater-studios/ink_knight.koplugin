@@ -340,16 +340,20 @@ if os.getenv("INK_KNIGHT_STOCKFISH") then
         print("engine started by dash, a POSIX shell like the Kindle's")
     end
     -- First of all, the engine answers: one that gets no input quits at once, and every analysis below would wait for it to the limit.
-    local Stockfish = require("ink_knight/stockfish")
+    local Engines = require("ink_knight/engines")
+    local Profiles = require("ink_knight/engine_profiles")
     local EngineAnalysis = require("ink_knight/ui/engine_analysis")
-    if not EngineAnalysis.check(Stockfish.find(plugin_dir), home:engine_dir()) then
+    local function check_binary(binary)
+        return Engines.check(home, { binary = binary, args = {}, profile = Profiles.GENERIC }) and true or false
+    end
+    if not check_binary(os.getenv("INK_KNIGHT_STOCKFISH")) then
         print("FAILED: the engine should answer readyok; nothing else with Stockfish is checked")
         os.exit(1)
     end
     -- A binary that cannot be the engine is refused at once, each, from the line its shell writes, so a device where it does not run keeps the small one without waiting.
     local function refused_quickly(binary, what)
         local started_at = util.getTimestamp()
-        local works = EngineAnalysis.check(binary, home:engine_dir())
+        local works = check_binary(binary)
         local took = util.getTimestamp() - started_at
         check(works == false and took < 1, string.format("%s is refused at once: %s in %.2f s", what, tostring(works), took))
     end
@@ -361,10 +365,9 @@ if os.getenv("INK_KNIGHT_STOCKFISH") then
     os.execute("chmod 600 '" .. not_executable .. "'")
     refused_quickly(not_executable, "a file that cannot run")
     -- The real one passes, and the answer is kept with the binary, so it is not asked again.
-    home.settings:delSetting("engine_check")
     check(EngineAnalysis.available(home) == true, "the Stockfish of the check runs")
-    local kept = home.settings:readSetting("engine_check")
-    check(kept and kept.binary == os.getenv("INK_KNIGHT_STOCKFISH") and kept.size and kept.size > 0 and kept.modified, "a yes is kept with the binary, its size and its date")
+    local kept = (home.settings:readSetting("engine_checks") or {})[os.getenv("INK_KNIGHT_STOCKFISH") .. "\0"]
+    check(kept and kept.size and kept.size > 0 and kept.modified and kept.options and kept.options["Skill Level"], "a yes is kept with the binary, its size, its date and its options")
     local function wait(done, seconds)
         local deadline = os.time() + (seconds or 60)
         while not done() and os.time() < deadline do
@@ -379,16 +382,17 @@ if os.getenv("INK_KNIGHT_STOCKFISH") then
     end
     -- Every search asked of the engine is noted, to see the order of the analysis.
     local searches = {}
-    local real_search = Stockfish.search
-    Stockfish.search = function(engine, fen, milliseconds, moves, depth, only)
-        searches[#searches + 1] = { moves = moves or "", depth = depth, only = only, milliseconds = milliseconds }
-        return real_search(engine, fen, milliseconds, moves, depth, only)
+    local UciEngine = require("ink_knight/uci_engine")
+    local real_search = UciEngine.search
+    UciEngine.search = function(engine, fen, moves, limits)
+        searches[#searches + 1] = { moves = moves or "", depth = limits.depth, only = limits.only, milliseconds = limits.milliseconds }
+        return real_search(engine, fen, moves, limits)
     end
     deep.screen.on_button("analyze")
     check(deep.analysis and deep.analysis.runner, "with a Stockfish, it should analyze")
     check(deep.screen.state.status == string.format(s.engine_progress, 1, 8), "the progress counts positions from 1: " .. tostring(deep.screen.state.status))
     wait(function() return deep.review_game ~= nil end)
-    Stockfish.search = real_search
+    UciEngine.search = real_search
     -- Each of the 7 positions with a move searched once to the depth of the level, in order; the last one is mate and needs no search. A move searched alone comes right after the search of its position, is the move played from it, and never goes deeper.
     local played_moves = { "e2e4", "e7e5", "d1h5", "b8c6", "f1c4", "g8f6", "h5f7" }
     local level = EngineAnalysis.LEVELS.normal
@@ -804,7 +808,7 @@ if os.getenv("INK_KNIGHT_STOCKFISH") then
     os.execute(string.format("kill -9 %d", opponent_pid or 0))
     wait(function() return not versus.thinking end, 30)
     check(count_moves(versus.moves) == 5 and versus.engine_kind == nil and versus.level == 4, "the small engine took over at level 4: " .. versus.moves)
-    check(notices[#notices] == string.format(s.engine_fallback, 4, 4), "the reader is told: " .. tostring(notices[#notices]))
+    check(notices[#notices] == string.format(s.engine_fallback, "Stockfish", 4, 4), "the reader is told: " .. tostring(notices[#notices]))
     check(home.settings:readSetting("offline_game").engine == nil, "and the game is kept with it")
     UIManager:close(versus.screen)
     check(engines_running() == 0, "no Stockfish left after the game: " .. engines_running())

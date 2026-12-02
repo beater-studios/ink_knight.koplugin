@@ -33,6 +33,7 @@ local OfflineGame = require("ink_knight/ui/offline_game")
 local Engine = require("ink_knight/engine")
 local EngineAnalysis = require("ink_knight/ui/engine_analysis")
 local EnginePlayer = require("ink_knight/ui/engine_player")
+local Engines = require("ink_knight/engines")
 local Page = require("ink_knight/ui/page")
 local Pgn = require("ink_knight/pgn")
 local Players = require("ink_knight/ui/players")
@@ -140,9 +141,11 @@ function Home:setup()
     Page.setup(self)
     self:schedule_minute()
     require("ink_knight/ui/sleep_cover").app = self
-    -- The check of Stockfish, after the first page is on screen, so the offline menu does not wait for it.
+    -- The checks of the engines, after the first page is on screen, so the offline menu does not wait for them; the
+    -- engines folder made with its README on the way, so a reader finds where to put one.
     UIManager:scheduleIn(1, function()
         if not self.is_closed then
+            pcall(Engines.ensure_folder, self, self.strings.engines_readme)
             EngineAnalysis.prepare(self)
         end
     end)
@@ -421,9 +424,15 @@ function Home:forget_correspondence_move(id)
     end
 end
 
--- A private folder for what Stockfish writes, beside the one of the requests.
+-- A private folder for what the engines write, beside the one of the requests.
 function Home:engine_dir()
     return net_dir() .. "/engine"
+end
+
+-- The plugin's folder in KOReader's data, kept by updates of the plugin: koreader/ink_knight on the Kindle. Joined in
+-- parts: the package check reads "/ink_knight/..." as a file of the plugin.
+function Home:data_dir()
+    return table.concat({ DataStorage:getDataDir(), "ink_knight" }, "/")
 end
 
 -- Broadcasts kept on the device -----------------------------------------------------------------------------------
@@ -1073,9 +1082,11 @@ function Home:analysis_level_row(page)
     })
 end
 
--- How long the strongest level of the plugin's Stockfish thinks on a move, for who wants a stronger opponent and accepts the wait; nil where it does not run.
+-- How long the strongest level of the opponent thinks on a move, for who wants a stronger opponent and accepts the wait; nil where it has no such level (the small engine, Maia, an engine of ratings).
 function Home:engine_time_row(page)
-    if not EngineAnalysis.available(self) then
+    local id = self:opponent_id()
+    local levels = id and EnginePlayer.levels(self, id)
+    if not levels or not levels[#levels].timed then
         return nil
     end
     local s = self.strings
@@ -1085,9 +1096,159 @@ function Home:engine_time_row(page)
     end
     return self:choice_row(page, {
         title = s.engine_time, labels = s.engine_time_names, names = State.OPTIONS.engine_time[1],
-        current = self:option("engine_time"), details = details, note = string.format(s.engine_time_explain, #EnginePlayer.LEVELS),
+        current = self:option("engine_time"), details = details, note = string.format(s.engine_time_explain, #levels),
         on_pick = function(name) self:save_setting("engine_time", name) end,
     })
+end
+
+-- The opponent of the offline games: the small engine, the plugin's Stockfish where it runs, and the
+-- engines of the folder that answered. chess960: only those that play it. Its id, or nil for the small engine; a choice
+-- that no longer runs gets the plugin's Stockfish, or the small engine.
+function Home:opponent_id(chess960)
+    local chosen = self:option("opponent")
+    if chosen == "small" then
+        return nil
+    end
+    local entry = Engines.get(self, chosen)
+    -- The plugin's own engines are waited for (half a second, once); the reader's, never: one still being checked is
+    -- not offered yet.
+    local ready = entry and not entry.problem and (entry.builtin and Engines.available(self, entry) or Engines.check(self, entry, true))
+    if ready and (not chess960 or Engines.plays_chess960(self, entry)) then
+        return chosen
+    end
+    return Engines.available(self, Engines.STOCKFISH) and Engines.STOCKFISH or nil
+end
+
+-- What an opponent offers, under its name in the choice: its ratings or its count of levels.
+function Home:opponent_detail(id)
+    local s = self.strings
+    local levels = EnginePlayer.levels(self, id)
+    local first, last = levels[1].elo, levels[#levels].elo
+    local entry = Engines.get(self, id)
+    local detail
+    if first and #levels == 1 then
+        detail = string.format(s.opponent_one_rating, first)
+    elseif first and last then
+        detail = string.format(s.opponent_ratings, first, last)
+    else
+        detail = string.format(s.opponent_levels, #levels)
+    end
+    local profile = entry and Engines.profile(self, entry)
+    if profile and profile.slow then
+        detail = detail .. " · " .. s.engine_slow
+    end
+    return detail
+end
+
+-- The row of the opponent, above the levels; nil where only the small engine plays.
+function Home:opponent_row(page, chess960)
+    local s = self.strings
+    local names, labels, details = { "small" }, { small = s.opponent_small }, { small = s.opponent_small_detail }
+    for _, entry in ipairs(Engines.opponents(self)) do
+        if not chess960 or Engines.plays_chess960(self, entry) then
+            names[#names + 1] = entry.id
+            labels[entry.id] = Engines.display_name(self, entry)
+            details[entry.id] = self:opponent_detail(entry.id)
+        end
+    end
+    if #names == 1 then
+        return nil
+    end
+    local current = self:opponent_id(chess960) or "small"
+    return self:choice_row(page, {
+        title = s.opponent, labels = labels, names = names, current = current, details = details, note = s.opponent_note,
+        on_pick = function(id) self:save_setting("opponent", id) end,
+    })
+end
+
+-- The engine for hints and the analysis of games, where there is a choice: the plugin's Stockfish and the engines of
+-- the folder that search (never Maia). nil where there is no choice.
+function Home:analysis_engine_row(page)
+    local s = self.strings
+    local names, labels = {}, {}
+    for _, entry in ipairs(Engines.opponents(self)) do
+        if Engines.can_analyze(self, entry) then
+            names[#names + 1] = entry.id
+            labels[entry.id] = Engines.display_name(self, entry)
+        end
+    end
+    if #names < 2 then
+        return nil
+    end
+    return self:choice_row(page, {
+        title = s.analysis_engine, labels = labels, names = names, current = Engines.analysis_id(self), note = s.analysis_engine_note,
+        on_pick = function(id) self:save_setting("analysis_engine", id) end,
+    })
+end
+
+-- What the Engines page says of an engine.
+function Home:engine_status(entry)
+    local s = self.strings
+    if entry.problem == "architecture" then
+        return string.format(s.engine_wrong_arch, entry.arch_name, Engines.this_architecture())
+    elseif entry.problem == "weights" then
+        return s.engine_needs_weights
+    elseif entry.problem == "xboard" then
+        return s.engine_xboard
+    elseif entry.problem == "no_binary" then
+        return s.engine_no_binary
+    end
+    local info = Engines.check(self, entry, true)
+    if info == nil then
+        return s.engine_checking
+    elseif not info then
+        return s.engine_not_answering
+    end
+    local text = (Engines.can_analyze(self, entry) and s.engine_ready_analysis or s.engine_ready)
+    if entry.builtin then
+        text = text .. " · " .. s.engine_builtin
+    end
+    local profile = Engines.profile(self, entry)
+    if profile.slow then
+        text = text .. " · " .. s.engine_slow
+    end
+    return text
+end
+
+-- The engines found, each with what it can do here, the folder for more, and a button to look again (after the reader
+-- put one there): read-only, the choices are made in the rows of the offline menu.
+function Home:engines_menu()
+    local s = self.strings
+    local page, closed
+    page = self:open_page{ title = s.engines_menu, on_closed = function() closed = true end, build = function()
+        local folder = Engines.folder(self)
+        local rows = {}
+        for _, entry in ipairs(Engines.list(self)) do
+            rows[#rows + 1] = { text = Engines.display_name(self, entry), detail = self:engine_status(entry) }
+        end
+        local found_user = false
+        for _, entry in ipairs(Engines.list(self)) do
+            found_user = found_user or not entry.builtin
+        end
+        if not found_user then
+            rows[#rows + 1] = { kind = "text", text = s.engines_none, center = true }
+        end
+        rows[#rows + 1] = { kind = "text", text = string.format(s.engines_folder, folder) }
+        rows[#rows + 1] = { kind = "text", text = string.format(s.engines_explain, Engines.this_architecture()) }
+        rows[#rows + 1] = { kind = "buttons", items = {
+            { text = s.engines_check_again, keep_open = true, callback = function()
+                pcall(Engines.ensure_folder, self, s.engines_readme)
+                for _, entry in ipairs(Engines.list(self)) do
+                    if not entry.builtin then
+                        Engines.forget(self, entry)
+                    end
+                end
+                Engines.forget(self)
+                EngineAnalysis.prepare(self, function()
+                    if not closed then
+                        page:reload()
+                    end
+                end)
+                page:reload()
+            end },
+        } }
+        return rows
+    end }
 end
 
 function Home:margin_row(page)
@@ -1625,11 +1786,12 @@ function Home:offline_rows(page)
         end }
     end
     rows[#rows + 1] = { kind = "section", text = s.new_game }
+    rows[#rows + 1] = self:opponent_row(page)
     rows[#rows + 1] = { kind = "tiles", columns = 4, items = self:level_tiles(function(opts)
         self:close_pages()
         OfflineGame.open(self, opts)
     end) }
-    -- Right under the levels it is about; nil, and so no row, where the plugin's Stockfish does not run.
+    -- Right under the levels it is about; nil, and so no row, where the opponent has no level held by its time.
     rows[#rows + 1] = self:engine_time_row(page)
     rows[#rows + 1] = { text = s.two_players, detail = s.two_players_detail, callback = function()
         self:choose_clock(s.two_players, true, function(preset)
@@ -1693,12 +1855,12 @@ function Home:offline_rows(page)
     for _, row in ipairs(self:board_look_rows(page)) do
         rows[#rows + 1] = row
     end
-    -- The analysis of the games played here, where the plugin's Stockfish makes it.
-    local level_row = self:analysis_level_row(page)
-    if level_row then
-        rows[#rows + 1] = { kind = "section", text = s.analysis_section }
-        rows[#rows + 1] = level_row
-    end
+    -- The analysis of the games played here, where an engine makes it, and the engines: the page of those found shows
+    -- everywhere, so a reader with none learns where to put one.
+    rows[#rows + 1] = { kind = "section", text = s.analysis_section }
+    rows[#rows + 1] = self:analysis_engine_row(page)
+    rows[#rows + 1] = self:analysis_level_row(page)
+    rows[#rows + 1] = { text = s.engines_menu, detail = s.engines_menu_detail, callback = function() self:engines_menu() end }
     return rows
 end
 
@@ -1714,14 +1876,16 @@ function Home.draw_chess960()
     return math.random(0, 959)
 end
 
--- A tile for each level of the computer, each asking the color and then calling start with { level, engine, color_choice }: the 8 of the plugin's Stockfish where it runs, the 4 of the small engine elsewhere.
-function Home:level_tiles(start)
-    local stockfish = EngineAnalysis.available(self)
+-- A tile for each level of the opponent chosen, each asking the color and then calling start with { level, engine, color_choice }: the levels of the engine (8, or the ratings of Maia) where it runs, the 4 of the small engine elsewhere. chess960: for a game of Chess960, which some engines do not play.
+function Home:level_tiles(start, chess960)
+    local id = self:opponent_id(chess960)
+    local levels = id and EnginePlayer.levels(self, id)
     local items = {}
-    for level = 1, stockfish and #EnginePlayer.LEVELS or #Engine.LEVELS do
-        items[#items + 1] = { text = tostring(level), detail = self.strings.level_short, callback = function()
+    for level = 1, levels and #levels or #Engine.LEVELS do
+        local elo = levels and levels[level].elo
+        items[#items + 1] = { text = tostring(elo or level), detail = elo and self.strings.rating_short or self.strings.level_short, callback = function()
             self:ask_color(function(color)
-                start({ level = level, engine = stockfish and "stockfish" or nil, color_choice = color })
+                start({ level = level, engine = id, color_choice = color })
             end)
         end }
     end
@@ -1739,8 +1903,8 @@ function Home:chess960_menu(number)
     end
     page = self:open_page{ title = s.chess960, build = function()
         local rank = Chess.chess960_fen(chosen):match("/(%a+) w ")
-        local items = self:level_tiles(start)
-        return {
+        local items = self:level_tiles(start, true)
+        local rows = {
             { kind = "metric", text = s.chess960_position, detail = s.chess960_position_detail, value = tostring(chosen) },
             { kind = "drawing", height = 84, rank = rank, draw = function(bb, x, y, w, h)
                 local size = math.min(h - math.floor(h / 6), math.floor(w / 8))
@@ -1759,11 +1923,18 @@ function Home:chess960_menu(number)
                 end },
             } },
             { kind = "section", text = s.editor_vs_engine },
+            -- A Chess960 game takes only the engines that play it.
             { kind = "tiles", columns = 4, items = items },
             { text = s.two_players, detail = s.two_players_detail, callback = function()
                 self:choose_clock(s.two_players, true, function(preset) start({ two_players = true, clock = preset }) end)
             end },
         }
+        -- Above the levels, the opponent: a Chess960 game takes only the engines that play it.
+        local opponent = self:opponent_row(page, true)
+        if opponent then
+            table.insert(rows, #rows - 1, opponent)
+        end
+        return rows
     end }
 end
 

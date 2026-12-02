@@ -24,6 +24,12 @@ State.OPTIONS = {
     analysis_level = { { "quick", "normal", "deep" }, "normal" },
     -- How long the strongest level of the plugin's Stockfish may think on a move (EnginePlayer.THINK_MILLISECONDS).
     engine_time = { { "normal", "long", "longer" }, "normal" },
+    -- The engine for hints and the analysis of games: the plugin's Stockfish, or the id of one of the engines folder
+    -- (engines.lua), any text, checked against what is there when used.
+    analysis_engine = { "text", "stockfish" },
+    -- The engine chosen as the opponent in the offline menu: "small" (the plugin's small engine), "stockfish" or
+    -- one of the engines folder; one gone gets the plugin's best that runs.
+    opponent = { "text", "stockfish" },
     auto_queen = { { true, false }, false },
     variant = { { "standard", "chess960" }, "standard" },
     board_coordinates = { { true, false }, false },
@@ -81,6 +87,9 @@ end
 
 function State.option(key, saved)
     local option = assert(State.OPTIONS[key], "state: unknown option " .. tostring(key))
+    if option[1] == "text" then
+        return type(saved) == "string" and saved ~= "" and #saved <= 512 and saved or option[2]
+    end
     return SavedState.one_of(saved, option[1], option[2])
 end
 
@@ -173,11 +182,15 @@ function State.read_game(data, two_players)
     if not my_color then
         return nil
     end
+    -- The engine that plays: nil for the small engine, else its id (engines.lua), whose 8 levels it has; before 0.9.0
+    -- only "stockfish" was saved, and a game against it came back as one against the small engine.
+    local engine = type(data.engine) == "string" and data.engine ~= "" and #data.engine <= 512 and data.engine or nil
     return {
         version = State.GAME_VERSION,
         moves = data.moves,
         my_color = my_color,
-        level = SavedState.one_of(data.level, { 1, 2, 3, 4 }, 1),
+        engine = engine,
+        level = SavedState.one_of(data.level, engine and { 1, 2, 3, 4, 5, 6, 7, 8 } or { 1, 2, 3, 4 }, 1),
         -- Only since 0.3.0: an older game had no choice, and the next one is random again.
         color_choice = SavedState.one_of(data.color_choice, { "random", "white", "black" }, "random"),
         initial_fen = initial_fen,
