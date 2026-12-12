@@ -30,12 +30,12 @@ local function stages()
     return list
 end
 
-test("there are the 18 stages of the app, with every text in the three languages", function()
+test("there are the 18 stages of the app, with every text in the four languages", function()
     eq(#categories, 4)
     local all = stages()
     eq(#all, 18)
     local levels = 0
-    for _, language in ipairs({ "en", "pt", "es" }) do
+    for _, language in ipairs({ "en", "pt", "es", "zh" }) do
         for _, category in ipairs(categories) do
             assert(texts[language][category.name], language .. ": " .. category.name)
         end

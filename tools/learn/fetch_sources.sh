@@ -10,7 +10,7 @@ if [ -n "$(ls -A "$dest")" ]; then
     exit 1
 fi
 base=https://raw.githubusercontent.com/lichess-org/mobile/a476f69153f3469a019d4b9febe635a0831b59e7/lib/l10n
-for name in app_en.arb app_pt_BR.arb app_es.arb; do
+for name in app_en.arb app_pt_BR.arb app_es.arb app_zh_TW.arb; do
     curl -fsSL --max-time 120 -o "$dest/$name" "$base/$name"
     expected="$(awk -v name="$name" '$2 == name { print $1 }' "$sums")"
     if [ "$(shasum -a 256 "$dest/$name" | cut -d' ' -f1)" != "$expected" ]; then

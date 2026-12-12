@@ -56,7 +56,7 @@
 
 A release tem mais dois pacotes, com o mesmo plugin e mais táticas para resolver sem internet: `ink_knight-20000-puzzles.koplugin.zip` (cerca de 1,2 MB) e `ink_knight-50000-puzzles.koplugin.zip` (cerca de 2,5 MB), contra 5000 táticas no pacote de sempre. Para trocar, extraia outro por cima da pasta instalada; o seu progresso é mantido.
 
-O idioma segue o do KOReader: português, inglês ou espanhol. Em qualquer outro idioma, usa inglês.
+O idioma segue o do KOReader: português, inglês, espanhol ou chinês (caracteres tradicionais, como em Taiwan, para qualquer configuração de chinês). Em qualquer outro idioma, usa inglês. As lições de prática ficam em inglês no chinês.
 
 As suas opções, as partidas sem internet e os problemas salvos ficam em `koreader/settings/ink_knight.lua`, e o token em `koreader/settings/ink_knight_token` ou, num Kindle, em `/var/local/ink_knight`. Para desinstalar, apague a pasta do plugin e esses arquivos, e revogue o token no Lichess.
 
@@ -108,7 +108,7 @@ A lista completa está em [docs/design.md](docs/design.md), em inglês.
 
 ## Desenvolvimento
 
-Com o [LuaJIT](https://luajit.org) e o `zip` instalados, a partir da raiz do repositório, isto roda os testes, confere os textos dos três idiomas e gera o pacote:
+Com o [LuaJIT](https://luajit.org) e o `zip` instalados, a partir da raiz do repositório, isto roda os testes, confere os textos dos quatro idiomas e gera o pacote:
 
 ```sh
 sh tools/check.sh

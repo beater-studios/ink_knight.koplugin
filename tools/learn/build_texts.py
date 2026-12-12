@@ -1,12 +1,40 @@
 # Builds ink_knight/data/learn_texts.lua from the texts of the official Lichess app (lichess-org/mobile, GPL-3.0):
-# the ones of the learn stages and the names of the practice lessons, in English, Portuguese (Brazil) and Spanish. Placeholders such as {param} become %s.
+# the ones of the learn stages and the names of the practice lessons, in English, Portuguese (Brazil), Spanish and Chinese (Taiwan). Placeholders such as {param} become %s.
 # Usage, from the plugin folder: python3 -I tools/learn/build_texts.py <folder with the .arb files>
 import json
 import re
 import sys
 
-LANGUAGES = [("en", "app_en.arb"), ("pt", "app_pt_BR.arb"), ("es", "app_es.arb")]
+LANGUAGES = [("en", "app_en.arb"), ("pt", "app_pt_BR.arb"), ("es", "app_es.arb"), ("zh", "app_zh_TW.arb")]
 OUT = "ink_knight/data/learn_texts.lua"
+# The Chinese (Taiwan) file of the app has no text for the names and descriptions of most practice studies; these
+# are translated by hand, with the terms of Lichess in Chinese. FIXES replaces a text of that file written in
+# simplified characters.
+EXTRA = {"zh": {
+    "practiceStNamTheSkewer": "串擊", "practiceStNamTheFork": "捉雙", "practiceStNamDiscoveredAttacks": "閃擊",
+    "practiceStNamOverloadedPieces": "負擔過重", "practiceStNamZwischenzug": "中間著", "practiceStNamXRay": "X 光攻擊",
+    "practiceStNamZugzwang": "等著", "practiceStNamInterference": "干擾", "practiceStNamGreekGift": "希臘禮物",
+    "practiceStNamDeflection": "引離", "practiceStNamAttraction": "吸引", "practiceStNamUnderpromotion": "低升變",
+    "practiceStNamDesperado": "亡命子", "practiceStNamCounterCheck": "反將", "practiceStNamUndermining": "破壞防守",
+    "practiceStNamClearance": "騰挪", "practiceStNamKeySquares": "關鍵格", "practiceStNamOpposition": "對王",
+    "practiceStNam7thRankRookPawn": "第七橫排的邊兵", "practiceStNamBasicRookEndgames": "基本車殘局",
+    "practiceStNamIntermediateRookEndings": "中級車殘局", "practiceStNamPracticalRookEndings": "實戰車殘局",
+    "practiceStDesBasicCheckmates": "基本殺法", "practiceStDesRecognizeThePatterns": "認出殺法圖形",
+    "practiceStDesChallengingCheckmates": "有挑戰性的殺法", "practiceStDesInteractiveLesson": "互動課程",
+    "practiceStDesYumSkewers": "串擊真好吃！", "practiceStDesUseTheForkLuke": "善用捉雙",
+    "practiceStDesIncludingDiscoveredChecks": "包含閃將", "practiceStDesAVeryPowerfulTactic": "非常強大的戰術",
+    "practiceStDesTheyHaveTooMuchWork": "它們身兼太多職責", "practiceStDesInBetweenMoves": "先插一步",
+    "practiceStDesAttackingThroughAnEnemyPiece": "隔著敵子攻擊", "practiceStDesBeingForcedToMove": "不得不走棋",
+    "practiceStDesInterposeAPieceToGreatEffect": "插入一子，效果驚人", "practiceStDesStudyTheGreekGiftSacrifice": "學習希臘禮物棄子",
+    "practiceStDesDistractingADefender": "引開防守者", "practiceStDesLureAPieceToABadSquare": "把棋子引到壞格子",
+    "practiceStDesPromoteButNotToAQueen": "升變，但不升后！", "practiceStDesAPieceIsLostButItCanStillHelp": "棋子保不住了，但還能派上用場",
+    "practiceStDesRespondToACheckWithACheck": "以將還將", "practiceStDesRemoveTheDefendingPiece": "除掉防守的棋子",
+    "practiceStDesGetOutOfTheWay": "讓開！", "practiceStDesReachAKeySquare": "走到關鍵格",
+    "practiceStDesTakeTheOpposition": "搶占對王", "practiceStDesVersusAQueen": "對抗后",
+    "practiceStDesAndPassiveRookVsRook": "以及被動車對車", "practiceStDesLucenaAndPhilidor": "盧塞納與菲利多爾局面",
+    "practiceStDesBroadenYourKnowledge": "擴展你的知識", "practiceStDesRookEndingsWithSeveralPawns": "多兵的車殘局",
+}}
+FIXES = {"zh": {"enPassant": "吃過路兵"}}
 
 
 # The texts of Learn chess, and the names of the sections and studies of the practice lessons.
@@ -35,6 +63,9 @@ def main():
         with open(f"{folder}/{name}", encoding="utf-8") as file:
             data = json.load(file)
         texts[language] = {key: convert(value) for key, value in data.items() if wanted(key)}
+        for key, value in EXTRA.get(language, {}).items():
+            texts[language].setdefault(key, value)
+        texts[language].update(FIXES.get(language, {}))
     keys = sorted(texts["en"])
     for language, _ in LANGUAGES:
         missing = [key for key in keys if key not in texts[language]]
