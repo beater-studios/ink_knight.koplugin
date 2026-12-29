@@ -14,6 +14,26 @@ Style.PALE = Blitbuffer.Color8(0xDD)
 -- The ground of the pages, under the cards; white where the test on the Kindle says the gray is not clean enough.
 Style.PAPER = Blitbuffer.Color8(0xEE)
 
+-- The marks in color, drawn only on a screen that shows color (BoardScreen.color_marks), in place of the black and the grays. Like the boards in color, of a stronger hue than on Lichess, since color e-ink washes colors out. Each keeps a shape of its own, so none is told by its color alone.
+local function rgb(r, g, b)
+    return Blitbuffer.ColorRGB32(r, g, b, 0xFF)
+end
+Style.MARKS = {
+    -- The arrows and circles, by the names of the brushes of Lichess.
+    brushes = { green = rgb(0x16, 0x96, 0x2C), pale_green = rgb(0x16, 0x96, 0x2C), red = rgb(0xD8, 0x1E, 0x1E), blue = rgb(0x1C, 0x5C, 0xD6), yellow = rgb(0xF0, 0x98, 0x00) },
+    check = rgb(0xD8, 0x1E, 0x1E),
+    -- The piece picked and the squares it can go to.
+    picked = rgb(0x0E, 0x7A, 0x34),
+    -- The two squares of the last move, light and dark, and the line around them.
+    last_light = rgb(0xFA, 0xEE, 0x6E),
+    last_dark = rgb(0xE8, 0xCC, 0x20),
+    last_edge = rgb(0x8C, 0x6E, 0x00),
+    star = rgb(0xFF, 0xC4, 0x00),
+    judgments = { Inaccuracy = rgb(0xFF, 0xD0, 0x20), Mistake = rgb(0xF0, 0x80, 0x00), Blunder = rgb(0xD8, 0x1E, 0x1E) },
+    -- The judgments light enough to need black letters.
+    dark_text = { Inaccuracy = true, Mistake = true },
+}
+
 Style.BOLD = "noto/NotoSans-Bold.ttf"
 Style.REGULAR = "noto/NotoSans-Regular.ttf"
 

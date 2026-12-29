@@ -1507,6 +1507,7 @@ function Home:apply_board_look()
     end
     BoardScreen.piece_set = self:option("piece_set")
     BoardScreen.coordinates = self:option("board_coordinates")
+    BoardScreen.color_marks = self:shows_color()
     BoardScreen.mark_last_move = self:option("mark_last_move")
     BoardScreen.zen = self:option("zen_mode")
 end

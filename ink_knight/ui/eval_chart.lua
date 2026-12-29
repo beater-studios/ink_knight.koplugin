@@ -5,6 +5,8 @@ local Device = require("device")
 local Font = require("ui/font")
 local TextWidget = require("ui/widget/textwidget")
 
+local Style = require("ink_knight/ui/style")
+
 local Screen = Device.screen
 
 local EvalChart = {}
@@ -32,8 +34,8 @@ function EvalChart.values(moves, count)
 end
 
 -- nil when fewer than two moves have a score. moves: { white_cp, judgment }; on_move(index) for a tap, index going
--- from 0, the start, to count. Drawn once and kept, since a page paints again on every tap.
-function EvalChart.row(moves, count, legend, scale, on_move)
+-- from 0, the start, to count; color: the mistakes and blunders in the colors of their judgments. Drawn once and kept, since a page paints again on every tap.
+function EvalChart.row(moves, count, legend, scale, on_move, color)
     local values, known = EvalChart.values(moves, count)
     if known < 2 or count < 2 then
         return nil
@@ -56,7 +58,7 @@ function EvalChart.row(moves, count, legend, scale, on_move)
                 target:blitFrom(cache, at_x, at_y, 0, 0, w, h)
                 return
             end
-            cache = Blitbuffer.new(w, h, Blitbuffer.TYPE_BB8)
+            cache = Blitbuffer.new(w, h, color and Blitbuffer.TYPE_BBRGB32 or Blitbuffer.TYPE_BB8)
             local bb, x, y = cache, 0, 0
             bb:fill(WHITE)
             local top, bottom = y + px(8), y + h - px(LEGEND_H)
@@ -94,11 +96,12 @@ function EvalChart.row(moves, count, legend, scale, on_move)
                 local judgment = moves[index] and moves[index].judgment
                 if judgment == "Blunder" or judgment == "Mistake" then
                     local cx, cy = point(index)
+                    local ink = color and Style.MARKS.judgments[judgment] or BLACK
                     bb:paintCircle(cx, cy, px(10), WHITE)
                     if judgment == "Blunder" then
-                        bb:paintCircle(cx, cy, px(7), BLACK)
+                        bb:paintCircle(cx, cy, px(7), ink)
                     else
-                        bb:paintCircle(cx, cy, px(7), BLACK, px(3))
+                        bb:paintCircle(cx, cy, px(7), ink, px(3))
                     end
                 end
             end
