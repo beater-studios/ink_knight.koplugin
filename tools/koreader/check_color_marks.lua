@@ -176,12 +176,29 @@ for _, color in ipairs({ true, false }) do
         check(minute_mode == (color and "ui" or "fast"), name .. file .. ": the time should not go by with " .. tostring(minute_mode))
     end
     UIManager.setDirty, UIManager.getTopmostVisibleWidget = real_dirty, real_top
+    -- Where the chart is drawn, to find its legend.
+    local EvalChart = require("ink_knight/ui/eval_chart")
+    local real_row, chart_legend_y = EvalChart.row, nil
+    EvalChart.row = function(...)
+        local row = real_row(...)
+        local scale, draw = select(4, ...), row.draw
+        row.draw = function(bb, x, y, w, h)
+            chart_legend_y = y + h - math.floor(28 * scale + 0.5) + math.ceil(2 * scale)
+            return draw(bb, x, y, w, h)
+        end
+        return row
+    end
     review:show_summary()
+    EvalChart.row = real_row
     local page = home.pages[#home.pages]
     save(page, "summary" .. file)
     check((page.dithered == true) == color, "summary" .. file .. ": the page should ask for the color modes of the panel only in color")
     local count = hues(0, 0, Screen:getWidth(), Screen:getHeight())
     if color then
+        -- The legend, at the foot of the chart, has the colors of its marks too: both hues below the frame of the chart.
+        local scale = math.min(Screen:getWidth() / 600, Screen:getHeight() / 800)
+        local legend = hues(0, math.floor(chart_legend_y), Screen:getWidth(), math.floor(28 * scale))
+        check(legend.red > 40 and legend.orange > 30, string.format("summary: the legend should have a red dot and an orange ring, not %d and %d pixels", legend.red, legend.orange))
         check(count.red > 40 and count.orange > 30, "summary: the chart should have a red blunder and an orange mistake")
     else
         check(count.any == 0, "summary: without color the page should be gray")
