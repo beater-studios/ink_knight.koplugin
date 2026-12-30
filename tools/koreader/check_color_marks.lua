@@ -162,6 +162,20 @@ for _, color in ipairs({ true, false }) do
         local count = hues(rect.x, rect.y, rect.w, rect.h)
         check(color and count[hue] > 300 or not color and count.any == 0, string.format("review%s: the tag of move %d should %s", file, index, color and "be " .. hue or "be gray"))
     end
+    -- The minute going by, on the time and the battery, of the board and of the first page, which has no color of its own.
+    local real_dirty, real_top = UIManager.setDirty, UIManager.getTopmostVisibleWidget
+    for name, window in pairs({ review = review.screen, home = home }) do
+        local minute_mode
+        UIManager.getTopmostVisibleWidget = function() return window end
+        UIManager.setDirty = function(_, widget, mode)
+            if widget == window and type(mode) == "function" then
+                minute_mode = mode()
+            end
+        end
+        home:on_minute()
+        check(minute_mode == (color and "ui" or "fast"), name .. file .. ": the time should not go by with " .. tostring(minute_mode))
+    end
+    UIManager.setDirty, UIManager.getTopmostVisibleWidget = real_dirty, real_top
     review:show_summary()
     local page = home.pages[#home.pages]
     save(page, "summary" .. file)

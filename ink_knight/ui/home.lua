@@ -160,7 +160,8 @@ function Home:on_minute()
     local top = UIManager:getTopmostVisibleWidget()
     local region = top and top.strip_region and top:strip_region()
     if region then
-        UIManager:setDirty(top, function() return "fast", region end)
+        -- "fast" has only black and white, and on a Kindle Colorsoft it left the old digits under the new ones, on every page, so a color screen gets "ui", whether color is on or not.
+        UIManager:setDirty(top, function() return Device:hasColorScreen() and "ui" or "fast", region end)
     end
     self:schedule_minute()
 end
