@@ -37,6 +37,7 @@ local Page = require("ink_knight/ui/page")
 local Pgn = require("ink_knight/pgn")
 local Players = require("ink_knight/ui/players")
 local Broadcasts = require("ink_knight/ui/broadcasts")
+local StatusStrip = require("ink_knight/ui/status_strip")
 local Studies = require("ink_knight/ui/studies")
 local PuzzleScreen = require("ink_knight/ui/puzzle_screen")
 local PuzzlePack = require("ink_knight/puzzle_pack")
@@ -160,8 +161,7 @@ function Home:on_minute()
     local top = UIManager:getTopmostVisibleWidget()
     local region = top and top.strip_region and top:strip_region()
     if region then
-        -- "fast" has only black and white, and on a Kindle Colorsoft it left the old digits under the new ones, on every page, so a color screen gets "ui", whether color is on or not.
-        UIManager:setDirty(top, function() return Device:hasColorScreen() and "ui" or "fast", region end)
+        UIManager:setDirty(top, function() return StatusStrip.clock_mode(), region end)
     end
     self:schedule_minute()
 end

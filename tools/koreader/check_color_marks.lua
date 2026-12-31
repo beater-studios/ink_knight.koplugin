@@ -175,7 +175,23 @@ for _, color in ipairs({ true, false }) do
         home:on_minute()
         check(minute_mode == (color and "ui" or "fast"), name .. file .. ": the time should not go by with " .. tostring(minute_mode))
     end
+    -- And the clocks of a game, on both plates, and the half of the chess clock that runs.
+    local ClockScreen = require("ink_knight/ui/clock_screen")
+    local chess_clock = ClockScreen:new{ app = home, preset = "5+3" }
+    chess_clock.clock.active = next(chess_clock.halves)
+    for name, window in pairs({ plates = review.screen, chess_clock = chess_clock }) do
+        local sent = {}
+        UIManager.setDirty = function(_, widget, mode)
+            if widget == window and type(mode) == "function" then
+                sent[#sent + 1] = mode()
+            end
+        end
+        if name == "plates" then window:refresh("clock") else window:redraw("time") end
+        local expected = color and "ui" or "fast"
+        check(#sent == (name == "plates" and 2 or 1) and sent[1] == expected and sent[#sent] == expected, name .. file .. ": the clock should not change with " .. table.concat(sent, ", "))
+    end
     UIManager.setDirty, UIManager.getTopmostVisibleWidget = real_dirty, real_top
+    UIManager:close(chess_clock)
     -- Where the chart is drawn, to find its legend.
     local EvalChart = require("ink_knight/ui/eval_chart")
     local real_row, chart_legend_y = EvalChart.row, nil

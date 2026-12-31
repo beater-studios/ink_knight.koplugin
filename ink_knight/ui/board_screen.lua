@@ -1624,7 +1624,7 @@ function BoardScreen:dirty_rect(mode, rect)
 end
 
 -- Sends to the screen only what changed: each square on its own, so a move does not redraw what lies between.
--- The clock changes every second when it is short, so it stays out of the count, with "fast" on its bars.
+-- The clock changes every second when it is short, so it stays out of the count, with the mode of the clocks on its bars.
 function BoardScreen:refresh(what)
     local shown = self:snapshot()
     local changes = BoardDiff.changes(self.shown, shown)
@@ -1633,8 +1633,8 @@ function BoardScreen:refresh(what)
     end
     self.shown = shown
     if what == "clock" then
-        self:dirty_rect("fast", self.top_bar)
-        self:dirty_rect("fast", self.bottom_bar)
+        self:dirty_rect(StatusStrip.clock_mode(), self.top_bar)
+        self:dirty_rect(StatusStrip.clock_mode(), self.bottom_bar)
         return
     end
     -- A change of the whole screen (the game arriving, a card, the board turned) goes with a flash: a flash waits

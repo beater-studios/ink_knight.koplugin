@@ -232,12 +232,12 @@ function ClockScreen:strip_region()
     return StatusStrip.region(self.width, self.height)
 end
 
--- what: "time" for the second of the side to move, which only touches its half, with "fast"; otherwise the halves
+-- what: "time" for the second of the side to move, which only touches its half, with the mode of the clocks; otherwise the halves
 -- and the buttons, counted for a flash now and then.
 function ClockScreen:redraw(what)
     if what == "time" and self.clock.active then
         local rect = self.halves[self.clock.active]
-        Sleep.dirty(self, function() return Refresh.settle("fast"), Geom:new(rect) end)
+        Sleep.dirty(self, function() return Refresh.settle(StatusStrip.clock_mode()), Geom:new(rect) end)
         return
     end
     Sleep.dirty(self, function() return self.refresh_count:mode("clock"), self.dimen end)
