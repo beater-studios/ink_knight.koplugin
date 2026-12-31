@@ -108,6 +108,8 @@ local BoardScreen = InputContainer:extend{
     -- The board of a game being played, where the last move shows only when the reader chose it (mark_last_move, set for every board by Home:apply_board_look, as the style and the coordinates are).
     in_game = false,
     mark_last_move = false,
+    -- Whether the marks (the last move, the piece picked, a check, the arrows, the stars, the judgment of a move) are drawn in color, set for every board by Home:apply_board_look on a screen that shows color, whatever the style of the board.
+    color_marks = false,
     -- The zen mode, also set for every board by Home:apply_board_look: a game shows only the board and the clocks (zen_on).
     zen = false,
     -- The layout of a review: the players in a black band on top (state.band), a bar of the evaluation beside the board (state.eval), and the panel of the move below it in place of the plates.
@@ -121,7 +123,7 @@ local BoardScreen = InputContainer:extend{
     material = false,
 }
 
--- The arrows and circles of the lessons in two inks: black for the ones that warn, dark gray for the others.
+-- The arrows and circles of the lessons without color, in two inks: black for the ones that warn, dark gray for the others. In color they have the one of their brush (Style.MARKS).
 local SHAPE_INK = { red = BLACK }
 local HINT_INK = Blitbuffer.Color8(0x55)
 local PROGRESS_FILL = Blitbuffer.Color8(0xBB)
@@ -297,7 +299,7 @@ function BoardScreen.style_names()
     return STYLE_NAMES
 end
 
--- Whether the boards are drawn in color now, a colored style being in use, which Home:apply_board_look only sets on a screen that shows color. KOReader uses the color modes of the panel only for what is marked as dithered.
+-- Whether the style of the boards is a colored one, which Home:apply_board_look only sets on a screen that shows color: for a page with its sample. KOReader uses the color modes of the panel only for what is marked as dithered. A board has marks in color in any style, so it goes by color_marks.
 function BoardScreen.in_color()
     return (STYLES[BoardScreen.style] or STYLES.plain).color == true
 end
@@ -487,7 +489,9 @@ function BoardScreen:setup()
     self.tiles = {}
     self.labels = {}
     self.state = self.state or {}
-    self.dithered = BoardScreen.in_color() or nil
+    self.dithered = (self.color_marks or BoardScreen.in_color()) or nil
+    -- A page that closes over the board flashes the screen (Page:close_refresh).
+    self.flash_uncovered = self.dithered
     -- Not "refresh", which is the method that sends a change to the screen.
     self.refresh_count = Refresh.new(FULL_REFRESH_EVERY)
 end
@@ -859,6 +863,15 @@ function BoardScreen:paint_frame_mark(bb, square)
     bb:paintBorder(x + inset + self:px(1), y + inset + self:px(1), self.square - 2 * inset - self:px(2), self.square - 2 * inset - self:px(2), self:px(4), BLACK)
 end
 
+-- A square of the last move in color: filled, with a line around it, on a board of any style.
+function BoardScreen:paint_last_square(bb, square)
+    local x, y = self:square_position(square)
+    local marks = Style.MARKS
+    local file, rank = (square - 1) % 8, math.floor((square - 1) / 8)
+    bb:paintRectRGB32(x, y, self.square, self.square, (file + rank) % 2 == 0 and marks.last_dark or marks.last_light)
+    bb:paintBorderRGB32(x, y, self.square, self.square, math.max(2, self:px(3)), marks.last_edge)
+end
+
 -- A ring around a square, black with a white edge: the king in check, and the circles of a lesson.
 function BoardScreen:paint_ring(bb, square, color)
     local cx, cy = self:square_center(square)
@@ -932,14 +945,18 @@ function BoardScreen:paint_board(bb)
     end
     -- The last move goes under the pieces, which some sets draw as large as the square: a frame over them cut the points of a queen. Those on its two squares get the white edge, to stand out from it.
     local marked = state.last_move and self:marks_last_move() and state.last_move or nil
-    if marked then
+    if marked and self.color_marks then
+        self:paint_last_square(bb, marked.from)
+        self:paint_last_square(bb, marked.to)
+    elseif marked then
         self:paint_corners(bb, marked.from)
         self:paint_frame_mark(bb, marked.to)
     end
-    -- The piece picked stands on a white disc in a black square.
+    -- The piece picked stands on a white disc in a black square, green in color.
+    local picked_ink = self.color_marks and Style.MARKS.picked or BLACK
     if state.selected then
         local x, y = self:square_position(state.selected)
-        bb:paintRect(x, y, self.square, self.square, BLACK)
+        Draw.rect(bb, x, y, self.square, self.square, picked_ink)
         bb:paintCircle(x + math.floor(self.square / 2), y + math.floor(self.square / 2), math.floor(self.square * 0.44), WHITE)
     end
     if position then
@@ -950,7 +967,7 @@ function BoardScreen:paint_board(bb)
                 local px = x + math.floor((self.square - art.w) / 2) - art.x
                 local py = y + math.floor((self.square - art.h) / 2) - art.y
                 local offset_x, offset_y = px + art.x, py + art.y
-                if style.halo or (marked and (square == marked.from or square == marked.to)) then
+                if style.halo or (marked and not self.color_marks and (square == marked.from or square == marked.to)) then
                     local halo = self:halo(art)
                     local radius = self:halo_radius()
                     bb:colorblitFrom(halo, offset_x - radius, offset_y - radius, 0, 0, halo:getWidth(), halo:getHeight(), WHITE)
@@ -967,7 +984,7 @@ function BoardScreen:paint_board(bb)
         bb:paintBorder(self.board_x, y, self.square * 8, self.square, self:px(4), BLACK)
     end
     if state.check_square then
-        self:paint_ring(bb, state.check_square)
+        self:paint_ring(bb, state.check_square, self.color_marks and Style.MARKS.check or BLACK)
     end
     for _, shape in ipairs(state.shapes or {}) do
         self:paint_shape(bb, shape)
@@ -981,7 +998,7 @@ function BoardScreen:paint_board(bb)
         local cx, cy = self:square_center(square)
         local r = math.floor(self.square * 0.15)
         bb:paintCircle(cx, cy, r + self:px(3), WHITE)
-        bb:paintCircle(cx, cy, r, BLACK)
+        bb:paintCircle(cx, cy, r, picked_ink)
     end
 end
 
@@ -1146,7 +1163,7 @@ local function paint_line(bb, x0, y0, x1, y1, thickness, color)
     local half = math.floor(thickness / 2)
     for i = 0, steps do
         local t = steps == 0 and 0 or i / steps
-        bb:paintRect(math.floor(x0 + (x1 - x0) * t + 0.5) - half, math.floor(y0 + (y1 - y0) * t + 0.5) - half, thickness, thickness, color)
+        Draw.rect(bb, math.floor(x0 + (x1 - x0) * t + 0.5) - half, math.floor(y0 + (y1 - y0) * t + 0.5) - half, thickness, thickness, color)
     end
 end
 
@@ -1166,15 +1183,15 @@ local function paint_triangle(bb, points, color)
         end
         if #xs == 2 then
             local left, right = math.min(xs[1], xs[2]), math.max(xs[1], xs[2])
-            bb:paintRect(math.floor(left), y, math.max(1, math.ceil(right - left)), 1, color)
+            Draw.rect(bb, math.floor(left), y, math.max(1, math.ceil(right - left)), 1, color)
         end
     end
 end
 
--- An arrow from the center of one square to the edge of the head on another, or a ring on a square, in black or dark
--- gray with a white edge, so it shows over the pieces and the squares alike.
+-- An arrow from the center of one square to the edge of the head on another, or a ring on a square, in the color of its
+-- brush or, without color, in black or dark gray, with a white edge, so it shows over the pieces and the squares alike.
 function BoardScreen:paint_shape(bb, shape)
-    local color = SHAPE_INK[shape.brush] or HINT_INK
+    local color = self.color_marks and (Style.MARKS.brushes[shape.brush] or Style.MARKS.brushes.green) or SHAPE_INK[shape.brush] or HINT_INK
     if not shape.to then
         self:paint_ring(bb, shape.from, color)
         return
@@ -1201,8 +1218,27 @@ function BoardScreen:paint_shape(bb, shape)
     end
 end
 
--- A star to collect, in black.
+-- A filled star of five points, from triangles around its center.
+local function paint_star_shape(bb, cx, cy, radius, color)
+    local points = {}
+    for i = 0, 9 do
+        local r = i % 2 == 0 and radius or radius * 0.42
+        local angle = math.pi * (i / 5 - 0.5)
+        points[i] = { cx + r * math.cos(angle), cy + r * math.sin(angle) }
+    end
+    for i = 0, 9 do
+        paint_triangle(bb, { { cx, cy }, points[i], points[(i + 1) % 10] }, color)
+    end
+end
+
+-- A star to collect, in black, or in gold with a black edge, since gold alone is lost on a light square.
 function BoardScreen:paint_star(bb, square)
+    if self.color_marks then
+        local cx, cy = self:square_center(square)
+        paint_star_shape(bb, cx, cy, self.square * 0.40, BLACK)
+        paint_star_shape(bb, cx, cy, self.square * 0.40 - math.max(3, self:px(5)), Style.MARKS.star)
+        return
+    end
     local x, y = self:square_position(square)
     local size = math.floor(self.square * 0.7)
     self:paint_text(bb, "\226\152\133", PIECE_FONT, size / self.scale, x, y, self.square, self.square, "center", BLACK)
@@ -1412,7 +1448,7 @@ function BoardScreen:paint_review(bb)
     self:paint_card(bb)
 end
 
--- The card of a move in a review, in three lines: what move it is, with a tag of who analyzed it; the move large, with its judgment in a tag (solid for a mistake, outlined for a phase that starts there); then the better move, with its arrow on the board, and the evaluation in words. A broadcast puts the clocks on the right instead. panel: title, source, move, tag, tag_solid, detail, evaluation, clocks ({ { label, clock, active }, ... }), each of them optional.
+-- The card of a move in a review, in three lines: what move it is, with a tag of who analyzed it; the move large, with its judgment in a tag (solid for a mistake, in the color of the judgment on a color screen, outlined for a phase that starts there); then the better move, with its arrow on the board, and the evaluation in words. A broadcast puts the clocks on the right instead. panel: title, source, move, tag, tag_solid, judgment, detail, evaluation, clocks ({ { label, clock, active }, ... }), each of them optional.
 function BoardScreen:paint_panel(bb, card, panel)
     Draw.card(bb, card.x, card.y, card.w, card.h, self.scale)
     local m = card.x + self:px(16)
@@ -1446,8 +1482,10 @@ function BoardScreen:paint_panel(bb, card, panel)
         local h = self:px(32)
         tag_w = math.min(self:px(190), MoveText.width(panel.tag, BOLD, 16 * self.scale) + self:px(28))
         local x = m + inner - tag_w
-        Draw.pill(bb, x, line + self:px(3), tag_w, h, self.scale, panel.tag_solid)
-        self:paint_text(bb, panel.tag, BOLD, 16, x + self:px(6), line + self:px(3), tag_w - self:px(12), h, "center", panel.tag_solid and WHITE or BLACK)
+        local fill = self.color_marks and Style.MARKS.judgments[panel.judgment] or nil
+        local tag_ink = panel.tag_solid and not (fill and Style.MARKS.dark_text[panel.judgment]) and WHITE or BLACK
+        Draw.pill(bb, x, line + self:px(3), tag_w, h, self.scale, panel.tag_solid, fill)
+        self:paint_text(bb, panel.tag, BOLD, 16, x + self:px(6), line + self:px(3), tag_w - self:px(12), h, "center", tag_ink)
         tag_w = tag_w + self:px(10)
     end
     if panel.move then
@@ -1586,7 +1624,7 @@ function BoardScreen:dirty_rect(mode, rect)
 end
 
 -- Sends to the screen only what changed: each square on its own, so a move does not redraw what lies between.
--- The clock changes every second when it is short, so it stays out of the count, with "fast" on its bars.
+-- The clock changes every second when it is short, so it stays out of the count, with the mode of the clocks on its bars.
 function BoardScreen:refresh(what)
     local shown = self:snapshot()
     local changes = BoardDiff.changes(self.shown, shown)
@@ -1595,8 +1633,8 @@ function BoardScreen:refresh(what)
     end
     self.shown = shown
     if what == "clock" then
-        self:dirty_rect("fast", self.top_bar)
-        self:dirty_rect("fast", self.bottom_bar)
+        self:dirty_rect(StatusStrip.clock_mode(), self.top_bar)
+        self:dirty_rect(StatusStrip.clock_mode(), self.bottom_bar)
         return
     end
     -- A change of the whole screen (the game arriving, a card, the board turned) goes with a flash: a flash waits

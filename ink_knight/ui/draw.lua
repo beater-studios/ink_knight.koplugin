@@ -18,6 +18,15 @@ local function round(value)
     return math.floor(value + 0.5)
 end
 
+-- A rectangle in any color. paintRect of KOReader draws every color in gray, even on a color screen, so one in color goes through paintRectRGB32.
+function Draw.rect(bb, x, y, w, h, color)
+    if ffi.istype(Blitbuffer.ColorRGB32, color) then
+        bb:paintRectRGB32(x, y, w, h, color)
+    else
+        bb:paintRect(x, y, w, h, color)
+    end
+end
+
 -- A card: its shadow below and to the right, then the card, white or solid, with its border.
 function Draw.card(bb, x, y, w, h, scale, solid)
     local shadow = round(Style.CARD_SHADOW * scale)
@@ -27,9 +36,13 @@ function Draw.card(bb, x, y, w, h, scale, solid)
     bb:paintBorder(x, y, w, h, math.max(1, round(Style.CARD_BORDER * scale)), Style.BLACK, radius)
 end
 
--- A pill: a button, a clock or a choice; solid in black, or white with a black border.
-function Draw.pill(bb, x, y, w, h, scale, solid)
+-- A pill: a button, a clock or a choice; solid in black, or white with a black border. fill: a color in place of the black of a solid one, on a screen that shows it.
+function Draw.pill(bb, x, y, w, h, scale, solid, fill)
     local radius = math.floor(h / 2)
+    if solid and fill then
+        bb:paintRoundedRectRGB32(x, y, w, h, fill, radius)
+        return
+    end
     bb:paintRoundedRect(x, y, w, h, solid and Style.BLACK or Style.WHITE, radius)
     if not solid then
         bb:paintBorder(x, y, w, h, math.max(1, round(Style.BUTTON_BORDER * scale)), Style.BLACK, radius)

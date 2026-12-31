@@ -228,7 +228,7 @@ function ReviewScreen:panel()
     local panel = { title = self:move_title(self.index), source = self:source_tag(), move = move.san or move.uci, clocks = self:panel_clocks() }
     local phase = self:phase_at(self.index)
     if move.judgment then
-        panel.tag, panel.tag_solid = s.judgments[move.judgment] or move.judgment, true
+        panel.tag, panel.tag_solid, panel.judgment = s.judgments[move.judgment] or move.judgment, true, move.judgment
     elseif phase then
         panel.tag, phase = phase, nil
     end
@@ -474,12 +474,13 @@ end
 function ReviewScreen:show_summary()
     local s, game, summary = self.s, self.game, self.game.summary
     local reader = self.opts.reader_color
-    self.app:open_page{ title = s.review_summary, close_on_tap = true, build = function(page)
+    local color = self.screen.color_marks
+    self.app:open_page{ title = s.review_summary, close_on_tap = true, dithered = color or nil, build = function(page)
         -- Whose analysis it is comes first, the plugin's or the site's.
         local rows = { { kind = "text", text = summary.source == "plugin" and s.review_plugin_analysis or s.review_lichess_analysis } }
         rows[#rows + 1] = EvalChart.row(game.moves, self.available, s.review_chart_legend, page.scale, function(index)
             self:go(index)
-        end)
+        end, color)
         for _, side in ipairs({ { "white", s.color_white, game.white }, { "black", s.color_black, game.black } }) do
             local data = summary[side[1]]
             local name = side[3] or "?"

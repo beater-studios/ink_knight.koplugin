@@ -1037,8 +1037,18 @@ function Page:onClose(arg)
     end
 end
 
--- What is underneath shows again, as one more update of the pages.
+-- What is underneath shows again, as one more update of the pages, or with a flash over a board that asks for one (flash_uncovered): in color, an update without it leaves the black of the page, such as its buttons, showing through the board for many moves.
 function Page:close_refresh()
+    local stack = UIManager._window_stack
+    for index = #stack, 1, -1 do
+        local widget = stack[index].widget
+        if widget ~= self then
+            if widget.flash_uncovered then
+                Page.refresh:reset()
+            end
+            break
+        end
+    end
     UIManager:setDirty(nil, Page.refresh_mode())
 end
 

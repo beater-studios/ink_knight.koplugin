@@ -5,6 +5,8 @@ local Device = require("device")
 local Font = require("ui/font")
 local TextWidget = require("ui/widget/textwidget")
 
+local Style = require("ink_knight/ui/style")
+
 local Screen = Device.screen
 
 local EvalChart = {}
@@ -31,9 +33,37 @@ function EvalChart.values(moves, count)
     return values, known
 end
 
+-- In color, the dot and the ring of the legend are drawn over the ones of its text, which KOReader only writes in gray, as they are on the chart.
+local LEGEND_MARKS = { { sign = "\226\151\143", judgment = "Blunder" }, { sign = "\226\151\139", judgment = "Mistake" } }
+
+local function text_width(text, face)
+    if text == "" then
+        return 0
+    end
+    local widget = TextWidget:new{ text = text, face = face }
+    local width = widget:getSize().w
+    widget:free()
+    return width
+end
+
+local function paint_legend_marks(bb, legend, face, x, y, w, px)
+    for _, mark in ipairs(LEGEND_MARKS) do
+        local first, last = legend:find(mark.sign, 1, true)
+        if first then
+            local left, right = text_width(legend:sub(1, first - 1), face), text_width(legend:sub(1, last), face)
+            if right <= w then
+                local cx, cy = x + math.floor((left + right) / 2), y + math.floor(px(LEGEND_H) / 2)
+                bb:paintRect(x + left, y + px(2), right - left, px(LEGEND_H) - px(4), WHITE)
+                local r = math.min(px(6), math.floor((right - left) / 2))
+                bb:paintCircle(cx, cy, r, Style.MARKS.judgments[mark.judgment], mark.judgment == "Mistake" and math.max(2, px(2.5)) or nil)
+            end
+        end
+    end
+end
+
 -- nil when fewer than two moves have a score. moves: { white_cp, judgment }; on_move(index) for a tap, index going
--- from 0, the start, to count. Drawn once and kept, since a page paints again on every tap.
-function EvalChart.row(moves, count, legend, scale, on_move)
+-- from 0, the start, to count; color: the mistakes and blunders in the colors of their judgments. Drawn once and kept, since a page paints again on every tap.
+function EvalChart.row(moves, count, legend, scale, on_move, color)
     local values, known = EvalChart.values(moves, count)
     if known < 2 or count < 2 then
         return nil
@@ -56,7 +86,7 @@ function EvalChart.row(moves, count, legend, scale, on_move)
                 target:blitFrom(cache, at_x, at_y, 0, 0, w, h)
                 return
             end
-            cache = Blitbuffer.new(w, h, Blitbuffer.TYPE_BB8)
+            cache = Blitbuffer.new(w, h, color and Blitbuffer.TYPE_BBRGB32 or Blitbuffer.TYPE_BB8)
             local bb, x, y = cache, 0, 0
             bb:fill(WHITE)
             local top, bottom = y + px(8), y + h - px(LEGEND_H)
@@ -94,20 +124,25 @@ function EvalChart.row(moves, count, legend, scale, on_move)
                 local judgment = moves[index] and moves[index].judgment
                 if judgment == "Blunder" or judgment == "Mistake" then
                     local cx, cy = point(index)
+                    local ink = color and Style.MARKS.judgments[judgment] or BLACK
                     bb:paintCircle(cx, cy, px(10), WHITE)
                     if judgment == "Blunder" then
-                        bb:paintCircle(cx, cy, px(7), BLACK)
+                        bb:paintCircle(cx, cy, px(7), ink)
                     else
-                        bb:paintCircle(cx, cy, px(7), BLACK, px(3))
+                        bb:paintCircle(cx, cy, px(7), ink, px(3))
                     end
                 end
             end
             bb:paintBorder(x, top, w, bottom - top, math.max(1, px(2)), BLACK)
             -- Font:getFace scales by the screen already, so the size given is taken back to the page's own scale.
-            local text = TextWidget:new{ text = legend, face = Font:getFace("noto/NotoSans-Regular.ttf", 14 * scale * 1000 / Screen:scaleBySize(1000)), fgcolor = LEGEND, max_width = w }
+            local face = Font:getFace("noto/NotoSans-Regular.ttf", 14 * scale * 1000 / Screen:scaleBySize(1000))
+            local text = TextWidget:new{ text = legend, face = face, fgcolor = LEGEND, max_width = w }
             local size = text:getSize()
             text:paintTo(bb, x, bottom + math.floor((px(LEGEND_H) - size.h) / 2))
             text:free()
+            if color then
+                paint_legend_marks(bb, legend, face, x, bottom, w, px)
+            end
             target:blitFrom(cache, at_x, at_y, 0, 0, w, h)
         end,
     }

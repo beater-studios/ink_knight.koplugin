@@ -27,6 +27,11 @@ function StatusStrip.height()
     return px(HEIGHT)
 end
 
+-- How the time of a clock is sent to the screen, here and on the plates of a game: "fast", which has only black and white. On a Kindle Colorsoft it left the old digits under the new ones, so a color screen gets "ui", whether color is on or not.
+function StatusStrip.clock_mode()
+    return Device:hasColorScreen() and "ui" or "fast"
+end
+
 local function battery_percent()
     if not Device:hasBattery() then
         return nil

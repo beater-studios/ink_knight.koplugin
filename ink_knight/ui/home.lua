@@ -37,6 +37,7 @@ local Page = require("ink_knight/ui/page")
 local Pgn = require("ink_knight/pgn")
 local Players = require("ink_knight/ui/players")
 local Broadcasts = require("ink_knight/ui/broadcasts")
+local StatusStrip = require("ink_knight/ui/status_strip")
 local Studies = require("ink_knight/ui/studies")
 local PuzzleScreen = require("ink_knight/ui/puzzle_screen")
 local PuzzlePack = require("ink_knight/puzzle_pack")
@@ -160,7 +161,7 @@ function Home:on_minute()
     local top = UIManager:getTopmostVisibleWidget()
     local region = top and top.strip_region and top:strip_region()
     if region then
-        UIManager:setDirty(top, function() return "fast", region end)
+        UIManager:setDirty(top, function() return StatusStrip.clock_mode(), region end)
     end
     self:schedule_minute()
 end
@@ -1507,6 +1508,7 @@ function Home:apply_board_look()
     end
     BoardScreen.piece_set = self:option("piece_set")
     BoardScreen.coordinates = self:option("board_coordinates")
+    BoardScreen.color_marks = self:shows_color()
     BoardScreen.mark_last_move = self:option("mark_last_move")
     BoardScreen.zen = self:option("zen_mode")
 end
