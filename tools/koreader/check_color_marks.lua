@@ -175,7 +175,7 @@ for _, color in ipairs({ true, false }) do
         home:on_minute()
         check(minute_mode == (color and "ui" or "fast"), name .. file .. ": the time should not go by with " .. tostring(minute_mode))
     end
-    -- And the clocks of a game, on both plates, and the half of the chess clock that runs.
+    -- And the clocks of a game, on both plates, and the half of the chess clock that runs, which is well with "fast" on any screen.
     local ClockScreen = require("ink_knight/ui/clock_screen")
     local chess_clock = ClockScreen:new{ app = home, preset = "5+3" }
     chess_clock.clock.active = next(chess_clock.halves)
@@ -187,7 +187,7 @@ for _, color in ipairs({ true, false }) do
             end
         end
         if name == "plates" then window:refresh("clock") else window:redraw("time") end
-        local expected = color and "ui" or "fast"
+        local expected = color and name == "plates" and "ui" or "fast"
         check(#sent == (name == "plates" and 2 or 1) and sent[1] == expected and sent[#sent] == expected, name .. file .. ": the clock should not change with " .. table.concat(sent, ", "))
     end
     UIManager.setDirty, UIManager.getTopmostVisibleWidget = real_dirty, real_top
