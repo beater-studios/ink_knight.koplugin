@@ -1,5 +1,10 @@
 # Changelog
 
+## [0.10.1]
+
+- On a color screen, the marks of the board are in color, on every board style: the last move, the piece picked and where it can go, a king in check, arrows and circles, the stars of Learn chess, and the inaccuracies, mistakes and blunders of a review and its chart. By @Kile in #8, tested on a Kindle Colorsoft.
+- On a color screen, the time at the bottom and the clocks of a game no longer leave their old digits under the new ones, and a page closed over the board leaves less of itself behind. Also by @Kile in #8.
+
 ## [0.10.0]
 
 - Zen mode in games, a new option of the board, off by default: only the board, with the last move marked, and the clocks. A tap outside the board shows the rest, and another one, or your next move, hides it, without redrawing the board. A draw or a takeback offered, a move to confirm, a lost connection and check still show, and the end of the game brings everything back. In games on Lichess, correspondence and offline games. Asked for by @dejalavidavolar in #1.
